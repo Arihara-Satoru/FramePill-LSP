@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.framepill.lsp" android:versionCode="3" android:versionName="0.3">
+ <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
+ <application android:label="帧忆 LSP" android:allowBackup="false">
+  <meta-data android:name="xposedmodule" android:value="true"/>
+  <meta-data android:name="xposeddescription" android:value="为勾选的应用显示可拖动帧率胶囊，点击保存最近十秒。请勿勾选系统框架。"/>
+  <meta-data android:name="xposedminversion" android:value="82"/>
+ </application>
+</manifest>
