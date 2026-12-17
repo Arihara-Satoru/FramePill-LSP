@@ -1,3 +1,4 @@
+param([switch]$Unsigned)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Set-Location $PSScriptRoot
@@ -13,6 +14,7 @@ jar cf build/app.jar -C build/classes .
 & "$b/aapt2.exe" link -A assets -I $a --manifest AndroidManifest.xml -o build/base.apk
 jar uf build/base.apk -C build classes.dex
 & "$b/zipalign.exe" -f 4 build/base.apk build/aligned.apk
+if ($Unsigned) { return }
 if (!(Test-Path build/test.jks)) { keytool -genkeypair -alias test -keystore build/test.jks -storepass android -keypass android -keyalg RSA -validity 10000 -dname CN=FramePill }
 & "$b/apksigner.bat" sign --ks build/test.jks --ks-pass pass:android --out FramePill-LSP.apk build/aligned.apk
 & "$b/apksigner.bat" verify --verbose FramePill-LSP.apk

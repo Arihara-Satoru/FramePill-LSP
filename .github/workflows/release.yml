@@ -1,0 +1,75 @@
+name: FramePill APK
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Prepare Android version and SDK
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            if ($env:GITHUB_REF_NAME -cnotmatch '^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})(?:\.(0|[1-9][0-9]{0,2}))?$') {
+              throw 'Use vMAJOR.MINOR or vMAJOR.MINOR.PATCH (0-999 per component)'
+            }
+            $code = 1000000 * [int]$Matches[1] + 1000 * [int]$Matches[2] + [int]$Matches[3]
+            [xml]$manifest = Get-Content AndroidManifest.xml -Raw
+            $manifest.manifest.versionName = $env:GITHUB_REF_NAME.Substring(1)
+            $manifest.manifest.versionCode = "$code"
+            $manifest.Save((Join-Path $PWD AndroidManifest.xml))
+          }
+          "JAVA_HOME=$env:JAVA_HOME_17_X64" >> $env:GITHUB_ENV
+          "$env:JAVA_HOME_17_X64/bin" >> $env:GITHUB_PATH
+          if (!(Test-Path "$env:ANDROID_HOME/platforms/android-35/android.jar") -or !(Test-Path "$env:ANDROID_HOME/build-tools/36.0.0/apksigner.bat")) {
+            & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-35" "build-tools;36.0.0"
+          }
+
+      - name: Compile, run self-checks and align APK
+        run: ./build.ps1 -Unsigned
+
+      - name: Sign and verify against v0.3 certificate
+        env:
+          KEY_B64: ${{ secrets.FRAMEPILL_KEYSTORE_BASE64 }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (!$env:KEY_B64) { throw 'Missing signing key' }
+          $key = Join-Path $env:RUNNER_TEMP 'framepill.jks'
+          $tools = "$env:ANDROID_HOME/build-tools/36.0.0"
+          $apk = 'FramePill-LSP.apk'
+          try {
+            [IO.File]::WriteAllBytes($key, [Convert]::FromBase64String($env:KEY_B64))
+            Remove-Item Env:KEY_B64
+            & "$tools/apksigner.bat" sign --ks $key --ks-key-alias test --ks-pass pass:android --out $apk build/aligned.apk
+          } finally {
+            if (Test-Path $key) { Remove-Item -LiteralPath $key -Force }
+          }
+          $cert = & "$tools/apksigner.bat" verify --verbose --print-certs $apk
+          $cert
+          if ($cert -notcontains 'Signer #1 certificate SHA-256 digest: c4defde933df12ba2578adcdafa1acb9a66c00cf0f927bd897432e4a6b9273ef') { throw 'Unexpected signer' }
+          $pkg = (& "$tools/aapt.exe" dump badging $apk)[0]
+          $pkg
+          if (!$pkg.StartsWith("package: name='dev.framepill.lsp' ")) { throw 'Wrong package' }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and !$pkg.Contains("versionName='$($env:GITHUB_REF_NAME.Substring(1))'")) { throw 'Wrong version' }
+          "Verified v0.3 signer. APK SHA-256: $((Get-FileHash $apk).Hash)" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Publish signed APK
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          gh release create $env:GITHUB_REF_NAME FramePill-LSP.apk --verify-tag --title "帧忆 LSP $env:GITHUB_REF_NAME" --generate-notes

@@ -4,7 +4,7 @@
 
 **看帧率，轻点一下，留下刚才的十秒。**
 
-[**下载 v0.3 APK ↓**](https://github.com/Arihara-Satoru/FramePill-LSP/releases/download/v0.3/FramePill-LSP-v0.3.apk)　·　[最新正式版](https://github.com/Arihara-Satoru/FramePill-LSP/releases/latest)　·　[版本历史](https://github.com/Arihara-Satoru/FramePill-LSP/releases)
+[**下载最新版 APK ↓**](https://github.com/Arihara-Satoru/FramePill-LSP/releases/latest)　·　[v0.3 APK](https://github.com/Arihara-Satoru/FramePill-LSP/releases/download/v0.3/FramePill-LSP-v0.3.apk)　·　[版本历史](https://github.com/Arihara-Satoru/FramePill-LSP/releases)
 
 Android 10+　 /　 LSPosed · Vector　 /　 H.264 · MP4
 
@@ -72,3 +72,11 @@ pwsh -File ./build.ps1
 首次构建会生成本地测试密钥 `build/test.jks`。自行构建的 APK 与发布版签名不同，无法直接覆盖安装。请妥善备份自己的密钥，切勿将私钥提交到 Git。
 
 </details>
+
+## 自动发布
+
+向 GitHub 推送新的版本标签（如 `v0.4` 或 `v0.4.1`）后，[FramePill APK](https://github.com/Arihara-Satoru/FramePill-LSP/actions/workflows/release.yml) 会编译、自检、签名、核对 v0.3 签名证书，并将 `FramePill-LSP.apk` 附到对应的 GitHub Release。
+
+每段版本号取 0–999，无前导零。按递增顺序发布，省略补丁号等同于补丁号 0。构建时自动设置 `versionName` 和 `versionCode`（主版本 × 1,000,000 + 次版本 × 1,000 + 补丁号），无需手动修改清单。
+
+手动选择 **Run workflow** 只执行构建和签名验证，不发布。签名依赖仓库密钥 `FRAMEPILL_KEYSTORE_BASE64`，缺失或证书不符时构建会失败。
